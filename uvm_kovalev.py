@@ -1,6 +1,12 @@
 import argparse
 import pprint
 
+#load 997
+#read 67
+#write 566
+#sgn 118 215
+# python uvm_kovalev.py -i program.asm -o emu-output.bin -t 1
+
 def mask(n):
     return (1 << n) - 1
 
