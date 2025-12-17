@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>UVM Kovalev — Web</title>
+<style>
+    body { font-family: monospace; margin: 20px; }
+    textarea { width: 100%; height: 180px; }
+    button { padding: 8px 16px; margin-top: 10px; }
+    pre { background: #f0f0f0; padding: 10px; }
+</style>
+</head>
+<body>
+
+<h2>UVM Kovalev — Web версия</h2>
+
+<textarea id="program">
+load 997
+read 67
+write 566
+sgn 118 215
+</textarea>
+
+<br>
+<button onclick="run()">Assemble & Run</button>
+
+<h3>IR</h3>
+<pre id="ir"></pre>
+
+<h3>Bytecode</h3>
+<pre id="bytecode"></pre>
+
+<h3>Execution</h3>
+<pre id="exec"></pre>
+
+<script>
+function mask(n) {
+    return (1 << n) - 1;
+}
+
+function assemble(IR) {
+    let bytecode = [];
+
+    for (let inst of IR) {
+        let cmd = 0;
+        if (inst[0] === "load") {
+            cmd |= 11;
+            cmd |= (inst[1] & mask(29)) << 4;
+        }
+        else if (inst[0] === "read") {
+            cmd |= 15;
+            cmd |= (inst[1] & mask(7)) << 4;
+        }
+        else if (inst[0] === "write") {
+            cmd |= 6;
+            cmd |= (inst[1] & mask(30)) << 4;
+        }
+        else if (inst[0] === "sgn") {
+            cmd |= 5;
+            cmd |= (inst[1] & mask(7)) << 4;
+            cmd |= (inst[2] & mask(30)) << 11;
+        }
+
+        for (let i = 0; i < 6; i++) {
+            bytecode.push((cmd >> (8 * i)) & 0xFF);
+        }
+    }
+    return bytecode;
+}
+
+function execute(bytecode) {
+    let akk = 0;
+    let memory = new Array(20).fill(0);
+
+    for (let i = 0; i < bytecode.length; i += 6) {
+        let cmd = 0;
+        for (let b = 0; b < 6; b++) {
+            cmd |= bytecode[i + b] << (8 * b);
+        }
+
+        let op = cmd & 0b1111;
+
+        if (op === 11) {
+            akk = (cmd >> 4) & mask(29);
+        }
+        else if (op === 15) {
+            let shift = (cmd >> 4) & mask(7);
+            akk = memory[akk + shift] || 0;
+        }
+        else if (op === 6) {
+            let addr = (cmd >> 4) & mask(30);
+            if (addr < memory.length)
+                memory[addr] = akk;
+        }
+        else if (op === 5) {
+            let shift = (cmd >> 4) & mask(7);
+            let adr_c = (cmd >> 11) & mask(30);
+
+            let value = memory[adr_c] || 0;
+            let result = value > 0 ? 1 : value < 0 ? -1 : 0;
+
+            let dst = akk + shift;
+            if (dst < memory.length)
+                memory[dst] = result;
+        }
+    }
+    return { akk, memory };
+}
+
+function run() {
+    let text = document.getElementById("program").value.trim();
+    let IR = text.split("\n").map(l => l.trim().split(" ").map((x,i)=> i?parseInt(x):x));
+
+    document.getElementById("ir").textContent =
+        IR.map(i => JSON.stringify(i)).join("\n");
+
+    let bytecode = assemble(IR);
+
+    let lines = [];
+    for (let i = 0; i < bytecode.length; i += 6) {
+        lines.push(bytecode.slice(i, i+6).map(b=>"0x"+b.toString(16)).join(" "));
+    }
+    document.getElementById("bytecode").textContent = lines.join("\n");
+
+    let res = execute(bytecode);
+    document.getElementById("exec").textContent =
+        "akk = " + res.akk + "\n" +
+        res.memory.map((v,i)=>`mem[${i}] = ${v}`).join("\n");
+}
+</script>
+
+</body>
+</html>
